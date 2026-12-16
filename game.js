@@ -18,9 +18,23 @@ const events=await data('events',[
 export const shops=[['Кофе-автомат',15000,1100,'☕'],['Шаурма',36000,3000,'🌯'],['Пункт выдачи',65000,5500,'📦'],['Мастерская',98000,8500,'🛠️'],['Компьютерный клуб',155000,14200,'🖥️'],['Таксопарк',245000,24000,'🚕']]
 export const jobs=[['Курьер',25,1500,1,'🚲'],['Ремонт',35,2650,2,'🔧'],['Такси',30,2050,2,'🚕'],['Фриланс',45,4100,3,'💻']]
 const pick=a=>a[Math.floor(Math.random()*a.length)]
-function offer(){
- const g=pick(goods), quality=pick([35,48,60,74,85,96])
+function offer(exclude=[],cheap=false){
+ const pool=goods.filter(g=>!exclude.some(o=>o.name===g.name)&&(!cheap||g.value<15000))
+ const g=pick(pool.length?pool:goods), quality=pick([35,48,60,74,85,96])
  return {...g,id:randomUUID(),quality,price:Math.round(g.value*(quality/100)*(0.71+Math.random()*.55)),fee:Math.ceil(g.value*(100-quality)*.0055),fixed:false}
+}
+function market(){
+ const list=[]
+ while(list.length<6)list.push(offer(list,list.length<2))
+ return list
+}
+function dailyEvent(s){
+ s.pastEvents??=[]
+ const unseen=events.filter(e=>!s.pastEvents.includes(e.title))
+ if(!unseen.length)s.pastEvents=[]
+ const e=pick(unseen.length?unseen:events)
+ s.pastEvents.push(e.title)
+ return e
 }
 function check(v,msg='Действие недоступно'){if(!v)throw Error(msg)}
 function note(s,msg){s.log.unshift(msg);s.log.length=Math.min(24,s.log.length)}
@@ -28,7 +42,8 @@ function pay(s,n){check(s.money>=n,'В кассе не хватает денег
 function worth(o){return Math.round(o.value*o.quality/100)}
 export function capital(s){return s.money+s.items.reduce((v,o)=>v+worth(o),0)+s.biz.reduce((v,n,i)=>v+n*shops[i][1]*.8,0)+s.stocks.reduce((v,a)=>v+a.qty*a.prices.at(-1),0)}
 export function fresh(){
- return {day:1,t:0,money:30000,paused:false,over:false,log:['Старт • в кассе 30 000 ₽'],market:Array.from({length:6},offer),items:[],biz:shops.map(()=>0),stocks:['ПельменьБанк','ГазМяс','КефирКоин'].map((name,i)=>({name,prices:[[750,731,785],[1340,1300,1240],[14,11,12]][i],qty:0})),event:pick(events),home:0,
+ const history={}
+ return {day:1,t:0,money:30000,paused:false,over:false,log:['Старт • в кассе 30 000 ₽'],market:market(),items:[],biz:shops.map(()=>0),stocks:['ПельменьБанк','ГазМяс','КефирКоин'].map((name,i)=>({name,prices:[[750,731,785],[1340,1300,1240],[14,11,12]][i],qty:0})),event:dailyEvent(history),...history,home:0,
  players:['Влад','Юля'].map(name=>({name,energy:10,food:10,task:null,ready:false,earned:0,xp:0}))}
 }
 function start(p,title,time,energy,extra={}){
@@ -45,7 +60,7 @@ function endDay(s){
  note(s,'День '+s.day+' • бизнес +'+rev+' ₽, аренда −750 ₽')
  for(const p of s.players){p.ready=false;p.energy=10;p.food=Math.min(10,p.food+4)}
  if(s.day===30){s.over=true;note(s,capital(s)>=1e6?'Миллион взят!':'Месяц завершён');return}
- s.day++;s.t=0;s.event=pick(events);s.market=Array.from({length:6},offer)
+ s.day++;s.t=0;s.event=dailyEvent(s);s.market=market()
 }
 export function tick(s){
  if(s.over||s.paused)return
@@ -69,7 +84,7 @@ export function tick(s){
   a.prices.push(Math.max(2,Math.round(a.prices.at(-1)*(1+(Math.random()-.5)*[.08,.16,.38][i]))))
   if(a.prices.length>120)a.prices.shift()
  }
- if(s.t%45===0){s.market.shift();s.market.push(offer())}
+ if(s.t%45===0){if(s.market.length===6)s.market.shift();s.market.push(offer(s.market))}
  if(s.t>=300)endDay(s)
 }
 export function act(s,i,{action:a,id,n}){

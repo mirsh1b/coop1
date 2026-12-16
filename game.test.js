@@ -50,3 +50,13 @@ test('На старте без работы цель недостижима',()=
  assert.equal(capital(s),7500)
 })
 
+test('На месяц хватает разных событий, на рынке есть два доступных лота',()=>{
+ const s=fresh(),titles=new Set()
+ for(let day=1;day<=30;day++){
+  titles.add(s.event.title)
+  assert.equal(new Set(s.market.map(o=>o.name)).size,6)
+  assert.ok(s.market.filter(o=>o.value<15000).length>=2)
+  for(const i of [0,1])act(s,i,{action:'ready'})
+ }
+ assert.equal(titles.size,30)
+})
