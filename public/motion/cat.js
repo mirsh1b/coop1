@@ -6,9 +6,9 @@ const PAD_X = 15
 const PAD_Y = 30
 // Measured on the three shipped backdrops, not on the design mockup.
 const BACKDROPS = new Map([
-  ['room.png',  [1711, 919, 869, 723]],
-  ['room2.png', [1711, 919, 870, 723]],
-  ['room3.png', [1710, 919, 868, 723]]
+  ['room.webp',  [1711, 919, 869, 723]],
+  ['room2.webp', [1711, 919, 870, 723]],
+  ['room3.webp', [1710, 919, 868, 723]]
 ])
 const FRAME_MS = 1000 / 30
 const WAKE_MS = 5700
@@ -401,3 +401,4 @@ export default function mount(root, initial) {
     }
   }
 }
+
