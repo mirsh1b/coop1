@@ -104,7 +104,6 @@ document.addEventListener('click',e=>{
  request(a,a==='event'?s.event?.title:['move','job','shop','home','buyStock','sellStock'].includes(a)?Number(id):id,n===''?undefined:Number(n))
 })
 function paint(){
- scene(world,page)
  $('.scene').className='scene up'+s.home+' '+(s.t<85?'morning':s.t<160?'':s.t<220?'dusk':'night')
  const time=(480+Math.floor(s.t*3.2))%1440
  $('#day').textContent='📅 День '+s.day+' / 30'
@@ -123,6 +122,7 @@ function paint(){
  const nav=sections.map(([key,icon,label])=>link('<span>'+icon+'</span>'+(label||names[key]),key,'',key===group?'selected':'')).join('')
  if($('nav').dataset.page!==group){$('nav').innerHTML=nav;$('nav').dataset.page=group}
  $('#title').textContent=names[page]
+ scene(world,page)
  if(page==='game'&&p.task?.job!=null&&!s.over){mini();return}
  const html=panel()
  if(stamp!==html){
