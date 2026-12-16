@@ -7,7 +7,9 @@ const bar=(n,c='var(--mint)')=>`<div class="bar"><i style="width:${Math.min(100,
 const names={home:'Дом',jobs:'Подработка',apps:'Телефон',biz:'Бизнес',items:'Вещи',goals:'Цели',market:'Барахолка',lot:'Барахолка',event:'Событие',bank:'Операции',stocks:'Биржа',settings:'Комната',game:'Смена',end:'Итоги месяца'}
 const sections=[['home','🏠'],['jobs','🏙️','Город'],['apps','📱'],['biz','💼'],['items','📦'],['goals','🏆']]
 let role=0,auth,world,s,p,page='apps',detail='',busy=false,timeout,cleanup,stamp='',audioOn=false
-const plugins={}
+import {taxi,freelance} from './shifts.js'
+const plugins={taxi,freelance}
+let queued
 function sound(e){if(audioOn)plugins.sound?.(e,.35)}
 function toast(t){clearTimeout(timeout);$('#toast').textContent=t;$('#toast').hidden=false;timeout=setTimeout(()=>$('#toast').hidden=true,3200)}
 const saved=JSON.parse(localStorage.lyam||'null')
@@ -19,7 +21,10 @@ function go(next,id=''){
  if(innerWidth<801&&next!=='home')$('aside').scrollIntoView({block:'nearest'})
 }
 async function request(action,id,n){
- if(busy){if(action!=='sync')toast('Подожди ответа сервера');return}
+ if(busy){
+  if(action!=='sync'&&auth&&(!queued||action==='score'))queued=[action,id,n]
+  return
+ }
  busy=true
  try{
   const args=action==='resume'?saved:action==='join'?{code:$('#code').value.trim().toUpperCase()}:action==='create'?{role}:auth
@@ -43,7 +48,10 @@ async function request(action,id,n){
   else if(action==='event')go('bank')
   else if(page==='game'&&!p.task)go('jobs')
   else paint()
- }catch(err){console.error(err);toast('Нет связи. Проверь сервер.')}finally{busy=false}
+ }catch(err){console.error(err);toast('Нет связи. Проверь сервер.')}finally{
+  busy=false
+  if(queued){const next=queued;queued=null;request(...next)}
+ }
 }
 $('form').onsubmit=e=>{e.preventDefault();request('join')}
 document.addEventListener('click',e=>{
@@ -61,6 +69,7 @@ document.addEventListener('click',e=>{
  request(a,a==='event'?s.event?.title:['job','shop','home','buyStock','sellStock'].includes(a)?Number(id):id,n===''?undefined:Number(n))
 })
 function paint(){
+ $('.scene').className='scene up'+s.home+' '+(s.t<85?'morning':s.t<160?'':s.t<220?'dusk':'night')
  const time=(480+Math.floor(s.t*3.2))%1440
  $('#day').textContent='📅 День '+s.day+' / 30'
  $('#clock').textContent=(time<1200?'☀ ':'🌙 ')+String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0')
@@ -121,7 +130,7 @@ function mini(){
   if(t.score!=null)root.innerHTML=card('Бонус +'+rub(t.base*.55*t.score),'Оплата в конце смены.',link('Открыть телефон','apps'))
   else{
    const finish=score=>request('score',t.id,score)
-   const fn=plugins[['courier','repair'][t.job]]
+   const fn=plugins[['courier','repair','taxi','freelance'][t.job]]
    if(fn)cleanup=fn(root,{level:Math.min(3,1+Math.floor(p.xp/6)),seconds:t.left,finish})
    else{
     let round=0,hits=0
