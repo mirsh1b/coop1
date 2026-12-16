@@ -45,7 +45,7 @@ async function request(action,id,n){
    auth={role,key:data.key,code:data.code};localStorage.lyam=JSON.stringify(auth)
    $('#lobby').hidden=true;$('main').hidden=false
    page=action==='create'?'settings':'apps';paint()
-   await Promise.all(data.addons.map(async name=>{try{plugins[name]=(await import('./addons/'+name+'.js')).default}catch{toast('Не загрузился модуль '+name)}}))
+   Promise.all(data.addons.map(async name=>{try{plugins[name]=(await import('./addons/'+name+'.js')).default}catch{toast('Не загрузился модуль '+name)}})).then(()=>paint())
    setInterval(()=>request('sync'),1200)
   }
   if(before&&before.log[0]!==s.log[0]){toast(s.log[0]);if(s.money>before.money)sound('cash')}
@@ -71,7 +71,13 @@ document.addEventListener('click',e=>{
  if(to){sound('click');go(to,id);return}
  if(!a)return
  if(a==='offline'&&!confirm('Отключить интернет для всех комнат? Для нового подключения понадобится перезапустить сервер.'))return
- if(a==='copy'){navigator.clipboard?.writeText((world.inviteURL||baseURL())+'#'+world.code).then(()=>toast('Ссылка скопирована')).catch(()=>toast('Код '+world.code))||toast('Код '+world.code);return}
+ if(a==='copy'){
+  const url=(world.inviteURL||baseURL())+'#'+world.code
+  const manual=()=>window.prompt('Скопируй ссылку для второго игрока',url)
+  if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast('Ссылка скопирована')).catch(manual)
+  else manual()
+  return
+ }
  if(a==='exit'){location.href=baseURL();location.reload();return}
  if(a==='audio'){audioOn=!audioOn;plugins.sound(audioOn?'on':'off',.35);paint();return}
  sound('click')
@@ -144,7 +150,7 @@ function mini(){
   if(s.paused){root.textContent='Пауза';return}
   if(t.score!=null)root.innerHTML=card('Бонус +'+rub(t.base*.55*t.score),'Оплата в конце смены.',link('Открыть телефон','apps'))
   else{
-   const finish=score=>request('score',t.id,score)
+   const finish=score=>{if(p.task?.id===t.id&&(p.task.left>1||score>0))request('score',t.id,score)}
    const fn=plugins[['courier','repair','taxi','freelance'][t.job]]
    if(fn)cleanup=fn(root,{level:Math.min(3,1+Math.floor(p.xp/6)),seconds:t.left,finish})
    else{
@@ -160,6 +166,7 @@ function mini(){
  }
  if($('#timer'))$('#timer').textContent=t.left+' с'
 }
+
 
 
 
