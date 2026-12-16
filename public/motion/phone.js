@@ -23,6 +23,7 @@ export default function mount(root, initial) {
   let eventDay = initial.day;
   let destroyed = false;
   let feedbackFrame = null;
+  let noticeFrame = null;
 
   const blocked = () => destroyed || !root.isConnected || doc.hidden ||
     state.paused || state.reduced || preference.matches;
@@ -35,7 +36,13 @@ export default function mount(root, initial) {
     active.delete(node);
   }
 
+  function cancelNotice() {
+    if (noticeFrame !== null) win.cancelAnimationFrame(noticeFrame);
+    noticeFrame = null;
+  }
+
   function stopAll() {
+    cancelNotice();
     if (feedbackFrame !== null) win.cancelAnimationFrame(feedbackFrame);
     feedbackFrame = null;
     for (const node of active.keys()) stop(node);
@@ -150,7 +157,16 @@ export default function mount(root, initial) {
       }
       for (const node of active.keys()) if (!node.isConnected || node.closest('[hidden]')) stop(node);
       if (page !== before) turnPage(before, page);
-      if (eventTitle && isNewEvent && !next.over) highlightEvent();
+      if (isNewEvent) {
+        cancelNotice();
+        if (eventTitle && !next.over) {
+          // scene() может получить снимок раньше, чем paint() покажет кнопку письма.
+          noticeFrame = win.requestAnimationFrame(() => {
+            noticeFrame = null;
+            if (!blocked() && eventTitle && !state.over) highlightEvent();
+          });
+        }
+      }
     },
 
     destroy() {
