@@ -16,7 +16,7 @@ const sections=[['home','🏠'],['jobs','🏙️','Город'],['apps','📱'],
 let role=0,auth,world,s,p,page='apps',detail='',busy=false,timeout,cleanup,stamp='',audioOn=false
 import {taxi,freelance} from './shifts.js'
 const plugins={taxi,freelance}
-let queued
+let queued,disconnected=false
 function sound(e){if(audioOn)plugins.sound?.(e,.35)}
 function toast(t){clearTimeout(timeout);$('#toast').textContent=t;$('#toast').hidden=false;timeout=setTimeout(()=>$('#toast').hidden=true,3200)}
 const saved=JSON.parse(localStorage.lyam||'null')
@@ -30,14 +30,28 @@ function go(next,id=''){
 async function request(action,id,n){
  if(busy){
   if(action!=='sync'&&auth&&(!queued||action==='score'))queued=[action,id,n]
+  else if(action!=='sync')toast('Ждём ответ сервера…')
   return
  }
  busy=true
+ const slow=setTimeout(()=>{
+  if(auth)$('#signal').textContent='◌ Ждём сеть…'
+  else toast('Подключаемся…')
+ },1800)
  try{
   const args=action==='resume'?saved:action==='join'?{code:$('#code').value.trim().toUpperCase()}:action==='create'?{role}:auth
   const resp=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,action:action==='resume'?'sync':action,id,n}),signal:AbortSignal.timeout(12000)})
   const data=await resp.json()
-  if(data.error){toast(data.error);sound('error');return}
+  clearTimeout(slow)
+  if(data.error){
+   if(auth&&data.error==='Сессия истекла'){
+    $('#signal').textContent='○ Сессия закрыта'
+    toast('Место открыто в другом браузере. Выйди через ⚙ → В меню.')
+   }else{toast(data.error);sound('error')}
+   return
+  }
+  if(disconnected){disconnected=false;toast('Снова на связи')}
+  else if(!auth)$('#toast').hidden=true
   const before=s
   if(world?.inviteURL&&data.inviteURL&&world.inviteURL!==data.inviteURL)toast('Адрес изменился. Скопируй свежую ссылку в настройках.')
   world=data;s=data.s;role=data.role;p=s.players[role]
@@ -56,7 +70,13 @@ async function request(action,id,n){
   else if(action==='event')go('bank')
   else if(page==='game'&&!p.task)go('jobs')
   else paint()
- }catch(err){console.error(err);toast('Нет связи. Проверь сервер.')}finally{
+ }catch(err){
+  console.error(err)
+  queued=null
+  if(auth){disconnected=true;$('#signal').textContent='○ Переподключение…'}
+  toast(guest?'Проверь интернет. Если адрес сменился, попроси свежую ссылку.':'Нет связи. Проверь сервер.')
+ }finally{
+  clearTimeout(slow)
   busy=false
   if(queued){const next=queued;queued=null;request(...next)}
  }
