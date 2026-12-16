@@ -18,6 +18,12 @@ const events=await data('events',[
 export const shops=[['Кофе-автомат',15000,1100,'☕'],['Шаурма',36000,3000,'🌯'],['Пункт выдачи',65000,5500,'📦'],['Мастерская',98000,8500,'🛠️'],['Компьютерный клуб',155000,14200,'🖥️'],['Таксопарк',245000,24000,'🚕']]
 export const jobs=[['Курьер',25,1500,1,'🚲'],['Ремонт',35,2650,2,'🔧'],['Такси',30,2050,2,'🚕'],['Фриланс',45,4100,3,'💻']]
 const pick=a=>a[Math.floor(Math.random()*a.length)]
+export const homes=[
+ {name:'Стартовая квартира',cost:0,rent:750,bonus:0,rest:5},
+ {name:'Квартира в центре',cost:48000,rent:1300,bonus:20,rest:7},
+ {name:'Пентхаус',cost:165000,rent:2400,bonus:50,rest:10}
+]
+export function rate(s,p){return 1+.1*s.home+homes[(s.tier||1)-1].bonus/100+Math.min(.5,p.xp*.01)}
 function offer(exclude=[],cheap=false){
  const pool=goods.filter(g=>!exclude.some(o=>o.name===g.name)&&(!cheap||g.value<15000))
  const g=pick(pool.length?pool:goods), quality=pick([35,48,60,74,85,96])
@@ -42,7 +48,7 @@ function pay(s,n){check(s.money>=n,'В кассе не хватает денег
 function worth(o){return Math.round(o.value*o.quality/100)}
 export function capital(s){return s.money+s.items.reduce((v,o)=>v+worth(o),0)+s.biz.reduce((v,n,i)=>v+n*shops[i][1]*.8,0)+s.stocks.reduce((v,a)=>v+a.qty*a.prices.at(-1),0)}
 export function fresh(){
- const history={}
+ const history={tier:1}
  return {day:1,t:0,money:30000,paused:false,over:false,log:['Старт • в кассе 30 000 ₽'],market:market(),items:[],biz:shops.map(()=>0),stocks:['ПельменьБанк','ГазМяс','КефирКоин'].map((name,i)=>({name,prices:[[750,731,785],[1340,1300,1240],[14,11,12]][i],qty:0})),event:dailyEvent(history),...history,home:0,
  players:['Влад','Юля'].map(name=>({name,energy:10,food:10,task:null,ready:false,earned:0,xp:0}))}
 }
@@ -55,9 +61,9 @@ function start(p,title,time,energy,extra={}){
 }
 function endDay(s){
  const rev=s.biz.reduce((v,n,i)=>v+shops[i][2]*n,0)
- const rent=750
+ const rent=homes[(s.tier||1)-1].rent
  s.money+=rev-rent
- note(s,'День '+s.day+' • бизнес +'+rev+' ₽, аренда −750 ₽')
+ note(s,'День '+s.day+' • бизнес +'+rev+' ₽, аренда −'+rent+' ₽')
  for(const p of s.players){p.ready=false;p.energy=10;p.food=Math.min(10,p.food+4)}
  if(s.day===30){s.over=true;note(s,capital(s)>=1e6?'Миллион взят!':'Месяц завершён');return}
  s.day++;s.t=0;s.event=dailyEvent(s);s.market=market()
@@ -68,7 +74,7 @@ export function tick(s){
  for(const p of s.players){
   const task=p.task
   if(!task||--task.left>0)continue
-  if(task.rest)p.energy=Math.min(10,p.energy+5)
+  if(task.rest)p.energy=Math.min(10,p.energy+homes[(s.tier||1)-1].rest)
   if(task.item){
    const o=s.items.find(o=>o.id===task.item)
    o.fixed=true;o.quality=100;delete o.lock
@@ -92,6 +98,17 @@ export function act(s,i,{action:a,id,n}){
  check(!s.over,'Месяц завершён')
  if(a==='pause'){s.paused=!s.paused;return}
  check(!s.paused,'Сначала сними паузу')
+ if(a==='move'){
+  s.tier??=1
+  const target=homes[s.tier]
+  check(target&&id===s.tier+1,'Проверь уровень квартиры')
+  if(s.moving===i){delete s.moving;return}
+  check(s.money>=target.cost,'К переезду надо ещё накопить')
+  if(s.moving==null){s.moving=i;return}
+  pay(s,target.cost);s.tier++;delete s.moving
+  note(s,'Новоселье • '+target.name+' −'+target.cost+' ₽')
+  return
+ }
  if(a==='score'){
   check(p.task?.id===id&&p.task?.job!=null&&p.task.score==null&&Number.isFinite(n)&&n>=0&&n<=1)
   p.task.score=n;return
@@ -148,7 +165,7 @@ export function act(s,i,{action:a,id,n}){
  }else if(a==='job'){
   check(Number.isInteger(id)&&jobs[id])
   const [title,time,payRate,energy]=jobs[id]
-  start(p,title,time,energy,{job:id,base:Math.round(payRate*(1+.1*s.home+Math.min(.5,p.xp*.01)))})
+  start(p,title,time,energy,{job:id,base:Math.round(payRate*rate(s,p))})
  }else if(a==='rest')start(p,'Отдых',17,0,{rest:true})
  else if(a==='team'){
   if(s.invite===i){delete s.invite;return}

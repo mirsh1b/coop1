@@ -1,3 +1,10 @@
+import {scene} from './effects.js'
+const guest=/^\/[0-9a-f]{36}\/$/.test(location.pathname)
+const baseURL=()=>new URL('.',location.href).href
+if(guest){
+ document.querySelectorAll('article .row,article [data-act=create]').forEach(x=>x.hidden=true)
+ document.querySelector('article small').textContent='Гостевой вход. Введи код комнаты ведущего.'
+}
 const $=q=>document.querySelector(q), box=$('#content')
 const rub=n=>Math.round(n).toLocaleString('ru-RU')+' ₽', sign=n=>(n>0?'+':'')+n
 const btn=(label,action,id='',n='',cls='')=>`<button class="${cls}" data-act="${action}" data-id="${id}" data-n="${n}">${label}</button>`
@@ -28,16 +35,17 @@ async function request(action,id,n){
  busy=true
  try{
   const args=action==='resume'?saved:action==='join'?{code:$('#code').value.trim().toUpperCase()}:action==='create'?{role}:auth
-  const resp=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,action:action==='resume'?'sync':action,id,n}),signal:AbortSignal.timeout(6000)})
+  const resp=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,action:action==='resume'?'sync':action,id,n}),signal:AbortSignal.timeout(12000)})
   const data=await resp.json()
   if(data.error){toast(data.error);sound('error');return}
   const before=s
+  if(world?.inviteURL&&data.inviteURL&&world.inviteURL!==data.inviteURL)toast('Адрес изменился. Скопируй свежую ссылку в настройках.')
   world=data;s=data.s;role=data.role;p=s.players[role]
   if(!auth){
    auth={role,key:data.key,code:data.code};localStorage.lyam=JSON.stringify(auth)
    $('#lobby').hidden=true;$('main').hidden=false
+   page=action==='create'?'settings':'apps';paint()
    await Promise.all(data.addons.map(async name=>{try{plugins[name]=(await import('./addons/'+name+'.js')).default}catch{toast('Не загрузился модуль '+name)}}))
-   page=action==='create'?'settings':'apps'
    setInterval(()=>request('sync'),1200)
   }
   if(before&&before.log[0]!==s.log[0]){toast(s.log[0]);if(s.money>before.money)sound('cash')}
@@ -62,13 +70,15 @@ document.addEventListener('click',e=>{
  if(b.id==='back'){go(({lot:'market',game:'jobs',market:'apps',stocks:'apps',bank:'apps',event:'apps',apps:'home'})[page]||'apps');return}
  if(to){sound('click');go(to,id);return}
  if(!a)return
- if(a==='copy'){navigator.clipboard?.writeText(location.origin+'/#'+world.code).then(()=>toast('Ссылка скопирована')).catch(()=>toast('Код '+world.code))||toast('Код '+world.code);return}
- if(a==='exit'){location.href=location.origin+'/';return}
+ if(a==='offline'&&!confirm('Отключить интернет для всех комнат? Для нового подключения понадобится перезапустить сервер.'))return
+ if(a==='copy'){navigator.clipboard?.writeText((world.inviteURL||baseURL())+'#'+world.code).then(()=>toast('Ссылка скопирована')).catch(()=>toast('Код '+world.code))||toast('Код '+world.code);return}
+ if(a==='exit'){location.href=baseURL();location.reload();return}
  if(a==='audio'){audioOn=!audioOn;plugins.sound(audioOn?'on':'off',.35);paint();return}
  sound('click')
- request(a,a==='event'?s.event?.title:['job','shop','home','buyStock','sellStock'].includes(a)?Number(id):id,n===''?undefined:Number(n))
+ request(a,a==='event'?s.event?.title:['move','job','shop','home','buyStock','sellStock'].includes(a)?Number(id):id,n===''?undefined:Number(n))
 })
 function paint(){
+ scene(world,page)
  $('.scene').className='scene up'+s.home+' '+(s.t<85?'morning':s.t<160?'':s.t<220?'dusk':'night')
  const time=(480+Math.floor(s.t*3.2))%1440
  $('#day').textContent='📅 День '+s.day+' / 30'
@@ -78,7 +88,7 @@ function paint(){
  $('#pause').textContent=s.paused?'▶':'Ⅱ'
  $('#cover').hidden=!s.paused
  $('#news').hidden=!s.event||s.over;$('#news').textContent='✉ '+(s.event?.title||'')
- $('#invite').hidden=s.invite==null||s.over;$('#invite').textContent=s.invite===role?'Ждём напарника':'🤝 Вместе на смену'
+ $('#invite').hidden=(s.invite==null&&s.moving==null)||s.over;$('#invite').textContent=s.invite===role?'Ждём напарника':'🤝 Вместе на смену'
  $('#who').textContent=p.name+' · '+world.code
  $('#signal').textContent=world.online[1-role]?'● Вдвоём':'○ Один в сети'
  const meter=(t,n,c)=>`<div class="meter">${t}<div class="bar"><i style="--pct:${n*10}%;--c:${c}"></i></div>${n}/10</div>`
@@ -99,10 +109,15 @@ function panel(){
  const info=card('<strong>'+p.name+' · '+(role?'ремонт дешевле на 30%':'шанс скидки 85%')+'</strong>',row(btn('🍕 Еда · 230 ₽','eat'),btn('Отдых · 17 с','rest')))
  const current=t?card('<strong>'+t.title+' · '+t.left+' с</strong>',bar(100-100*t.left/t.time),t.job!=null?link('К заданию','game'):''):'' 
  switch(page){
- case 'settings':return card('Код для второго игрока','<b class="big">'+world.code+'</b>',btn('Скопировать ссылку','copy','','','primary'),'<small>Друг открывает тот же сервер и вводит код. Вход по ссылке заполнит код за него.</small>',location.hostname==='localhost'||location.hostname==='127.0.0.1'?'<em>Сейчас адрес локальный. Для другого ПК нужен общий адрес сервера.</em>':'')+info+link('Открыть телефон →','apps','','primary')+(plugins.sound?btn(audioOn?'Выключить музыку':'Включить музыку','audio'):'')+btn('В меню','exit')+'<small>Автосохранение включено. В этом браузере запоминается последняя комната.</small>'
+ case 'settings':return card('Код для второго игрока','<b class="big">'+world.code+'</b>',guest?'Гостевое подключение':btn('Скопировать ссылку','copy','','','primary'),world.inviteURL?'<small>Интернет подключён. Отправь ссылку только напарнику. Если адрес изменится, скопируй новую ссылку здесь.</small>'+btn('Отключить интернет','offline','','','subtle'):guest?'<small>При потере связи открой свежую ссылку ведущего.</small>':'<em>Локальная игра. Для интернета запусти Internet.cmd.</em>')+info+link('Открыть телефон →','apps','','primary')+(plugins.sound?btn(audioOn?'Выключить музыку':'Включить музыку','audio'):'')+btn('В меню','exit')+'<small>Автосохранение включено. В этом браузере запоминается последняя комната.</small>'
  case 'apps':return current+'<div class="grid">'+[['market','🛍️'],['jobs','🛵'],['stocks','📈'],['bank','💳'],['event','✉️'],['settings','⚙️']].map(([key,ico])=>link('<span>'+ico+'</span>'+names[key],key)).join('')+'</div>'+info+card('<small>Последняя операция</small>',s.log[0])
- case 'home':return info+card('<strong>Квартира · ур. '+(1+s.home)+'</strong>','Бонус к оплате смен +'+10*s.home+'%',s.home<3?btn(['Новый стол','Новый ПК','Мастерская'][s.home]+' · '+rub([3500,12000,35000][s.home]),'home',s.home):'Всё куплено')+card('До утра '+(300-s.t)+' с','<small>Новый день вернёт силы и 4 еды. Аренда 750 ₽. Для раннего сна нужны оба голоса.</small>',btn(p.ready?'Отменить сон':q.ready?'Тоже лечь спать':'Лечь спать','ready'))+link('Комната и настройки','settings')
- case 'jobs':case 'game':return current+card('<strong>🤝 Переезд вдвоём</strong>','40 с · 2 ⚡ · 5 100 ₽ каждому',btn(s.invite===role?'Отозвать приглашение':s.invite!=null?'Принять приглашение':'Позвать напарника','team','','','primary'))+world.jobs.map(([title,time,base,energy,icon],i)=>btn(icon+' '+title+' · '+time+' с<br><small>'+energy+' ⚡ · от '+rub(base*(1+s.home*.1+Math.min(.5,p.xp*.01)))+'</small>','job',i)).join('')+info
+ case 'home':{
+  const cur=s.homes[s.tier-1],dest=s.homes[s.tier]
+  return card('<strong>'+cur.name+' · '+s.tier+'/3</strong>','Смены +'+(cur.bonus+10*s.home)+'% · отдых +'+cur.rest+' ⚡','<small>Аренда '+rub(cur.rent)+' / день</small>')+
+   (dest?card('<strong>Переезд · уровень '+(s.tier+1)+'</strong>','Цена '+rub(dest.cost)+' · аренда '+rub(dest.rent),'Смены +'+dest.bonus+'% · отдых +'+dest.rest+' ⚡','<small>Разовый расход из общей кассы. Нужны оба голоса. Оборудование остаётся с вами.</small>',btn(s.moving===role?'Отозвать предложение':s.moving!=null?'Подтвердить переезд':'Предложить переезд','move',s.tier+1,'','primary')):'')+
+   info+card('<strong>Оборудование · '+s.home+'/3</strong>','Бонус к оплате смен +'+10*s.home+'%',s.home<3?btn(['Новый стол','Новый ПК','Мастерская'][s.home]+' · '+rub([3500,12000,35000][s.home]),'home',s.home):'Всё куплено')+card('До утра '+(300-s.t)+' с','<small>Новый день вернёт силы и 4 еды. Для раннего сна нужны оба голоса.</small>',btn(p.ready?'Отменить сон':q.ready?'Тоже лечь спать':'Лечь спать','ready'))+link('Комната и настройки','settings')
+ }
+ case 'jobs':case 'game':return current+card('<strong>🤝 Переезд вдвоём</strong>','40 с · 2 ⚡ · 5 100 ₽ каждому',btn(s.invite===role?'Отозвать приглашение':s.invite!=null?'Принять приглашение':'Позвать напарника','team','','','primary'))+world.jobs.map(([title,time,base,energy,icon],i)=>btn(icon+' '+title+' · '+time+' с<br><small>'+energy+' ⚡ · от '+rub(base*(1+s.home*.1+s.homes[s.tier-1].bonus/100+Math.min(.5,p.xp*.01)))+'</small>','job',i)).join('')+info
  case 'market':return '<small>Общий рынок · новый лот каждые 45 с</small>'+s.market.map(o=>link('<span>'+o.icon+'</span><div>'+o.name+'<b>'+rub(o.price)+'</b></div><em>›</em>','lot',o.id,'listing')).join('')+link('Открыть вещи →','items')
  case 'lot':{
   const o=s.market.find(x=>x.id===detail)
@@ -145,3 +160,6 @@ function mini(){
  }
  if($('#timer'))$('#timer').textContent=t.left+' с'
 }
+
+
+

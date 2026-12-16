@@ -60,3 +60,16 @@ test('На месяц хватает разных событий, на рынк�
  }
  assert.equal(titles.size,30)
 })
+test('Переезд требует двух согласий, однократной оплаты и сохраняется',()=>{
+ const s=fresh();s.money=300000
+ const approve={action:'move',id:2}
+ act(s,0,approve);act(s,0,approve);assert.equal(s.tier,1)
+ act(s,1,approve);act(s,0,approve)
+ assert.equal(s.money,252000);assert.equal(s.tier,2)
+ assert.throws(()=>act(s,1,approve))
+ for(const i of [0,1])act(s,i,{action:'move',id:3})
+ assert.equal(s.money,87000)
+ const copy=JSON.parse(JSON.stringify(s))
+ for(let i=0;i<300;i++)tick(copy)
+ assert.equal(copy.money,84600);assert.equal(copy.tier,3)
+})
